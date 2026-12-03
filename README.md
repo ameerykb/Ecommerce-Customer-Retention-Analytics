@@ -16,8 +16,8 @@ Dataset: [Brazilian E-Commerce Public Dataset by Olist](https://www.kaggle.com/d
 |---|---|---|
 | 1 | Load the data into MySQL and answer business questions with SQL | Done |
 | 2 | Clean the data, build one row per order, explore it with charts | Done |
-| 3 | Statistical tests to check whether the patterns are real | Next |
-| 4 | Customer segmentation (RFM + K-Means) | Not started |
+| 3 | Statistical tests to check whether the patterns are real | Done |
+| 4 | Customer segmentation (RFM + K-Means) | Next |
 | 5 | Model to predict late deliveries / bad reviews, explained with SHAP | Not started |
 | 6 | Business recommendations | Not started |
 | 7 | Power BI dashboard connected to MySQL | Not started |
@@ -51,11 +51,13 @@ Almost half of late orders (46%) get a 1-star review, compared with under 7% of 
 
 ![Average review by delivery delay](reports/figures/04_review_by_delay.png)
 
-### But bad reviews don't explain why people don't return
+### But bad experiences don't explain why people don't return
 
-I expected unhappy customers to be the ones who never come back. The data didn't support that: customers whose first review was 1 star returned at about the same rate (3.0%) as those who gave 5 stars (3.1%). Delivery problems clearly hurt satisfaction, but low retention seems to have other causes.
+I expected unhappy customers to be the ones who never come back. The data mostly didn't support that. Customers whose first review was 1 star returned at about the same rate (2.9%) as those who gave 5 stars (3.1%), and the statistical test found no real link (p = 0.085). A late first delivery does lower the return rate a little, from 3.05% to 2.44%, but that's too small to explain why 97% never come back.
 
-What a customer buys matters more. People whose first order was home-related (appliances, furniture and decor, bed and bath) came back more often, up to 8.9% for home appliances, though that group is small. Buyers of one-off items like electronics, musical instruments or consoles rarely came back (under 2%).
+What a customer buys matters more. At first, home appliances looked like the best category for repeat customers (8.9%). When I checked the dates, though, 48 of its 60 "returning" customers had placed their second order on the same day as the first, so they weren't really coming back. Counting only people who returned on a later day, the categories that stand out are fashion bags and accessories (3.5%), furniture and decor (2.8%), sports and leisure (2.7%) and bed, bath and table (2.6%), against an average of 2.1%. These are the customers worth targeting with second-order offers.
+
+![Repeat rate by category with confidence intervals](reports/figures/10_repeat_rate_by_category_ci.png)
 
 ### Late deliveries depend on where the order goes
 
@@ -63,14 +65,28 @@ The late rate barely changes between product categories, but it changes a lot be
 
 ![Late deliveries by state](reports/figures/06_late_by_state.png)
 
-It isn't just distance. States in the far north wait 20 to 30 days but are rarely late, because Olist gives them generous estimates. The north-east gets much tighter estimates for similar delivery times. Rio and São Paulo get almost the same safety margin, but deliveries to Rio are far less predictable (spread of 11.5 days against 6.7 in São Paulo), so Rio misses the promise twice as often.
+It isn't just distance. States in the far north wait 20 to 30 days but are rarely late, because Olist gives them generous estimates. The north-east gets much tighter estimates for similar delivery times. Rio and São Paulo get almost the same safety margin, but deliveries to Rio are far less predictable: the middle half of Rio orders spans 10.3 days against 6.1 in São Paulo. So Rio misses the promise twice as often (13.5% against 5.9%).
+
+![Delivery times in Rio and São Paulo](reports/figures/11_delivery_time_rio_vs_sao_paulo.png)
 
 ### Smaller things worth knowing
 
 - Three in four orders are paid by credit card, and 68% of card buyers split the payment into instalments. Payment method has no effect on reviews.
 - People shop mostly on weekday afternoons. Saturday is the quietest day, while Sunday evenings are busy.
 
-The SQL behind the Phase 1 findings is in [`sql/02_business_analysis.sql`](sql/02_business_analysis.sql), with the results written under each query. The cleaning steps and all nine charts are in [`notebooks/01_data_cleaning_eda.ipynb`](notebooks/01_data_cleaning_eda.ipynb).
+### Checking it all with statistics
+
+A pattern in a chart can still be luck, so in Phase 3 I tested each finding. With 96,000 orders almost any difference comes out "significant", so I also looked at effect sizes to judge whether a difference actually matters.
+
+| Question | Test | Result |
+|---|---|---|
+| Do late orders get lower reviews? | Mann-Whitney U | Yes, a large effect: 1.73 stars lower (95% CI 1.69 to 1.77) |
+| Does a bad first review stop people coming back? | chi-square | No (p = 0.085) |
+| Does a late first delivery stop people coming back? | two-proportion z-test | Yes, but slightly: 3.05% vs 2.44% |
+| Does the repeat rate differ by category? | chi-square + Benjamini-Hochberg | Yes, but the effect is small (Cramér's V 0.06) |
+| Are Rio's deliveries less predictable than São Paulo's? | Levene's test | Yes, about 1.7 times the spread |
+
+The SQL behind the Phase 1 findings is in [`sql/02_business_analysis.sql`](sql/02_business_analysis.sql), with the results written under each query. The cleaning steps and the first nine charts are in [`notebooks/01_data_cleaning_eda.ipynb`](notebooks/01_data_cleaning_eda.ipynb), and the tests are in [`notebooks/02_statistical_tests.ipynb`](notebooks/02_statistical_tests.ipynb).
 
 ## How the data was cleaned
 
@@ -86,7 +102,7 @@ The cleaning code is in [`src/cleaning.py`](src/cleaning.py) so the later phases
 
 ## Tools
 
-MySQL, Python (pandas, SQLAlchemy, Matplotlib, Seaborn), Jupyter and Pytest so far. Later phases will add SciPy and statsmodels for statistics, scikit-learn, XGBoost and SHAP for modelling, and Power BI for the dashboard.
+MySQL, Python (pandas, SQLAlchemy, SciPy, Matplotlib, Seaborn), Jupyter and Pytest so far. Later phases will add scikit-learn, XGBoost and SHAP for modelling, and Power BI for the dashboard.
 
 ## Project structure
 
@@ -101,11 +117,14 @@ olist-customer-analytics/
 ├── src/
 │   ├── load_to_mysql.py   loads the CSVs into MySQL
 │   ├── data.py            reads the tables into pandas
-│   └── cleaning.py        builds the clean one-row-per-order table
+│   ├── cleaning.py        builds the clean one-row-per-order table
+│   └── stats.py           effect sizes and confidence intervals
 ├── notebooks/
-│   └── 01_data_cleaning_eda.ipynb
+│   ├── 01_data_cleaning_eda.ipynb
+│   └── 02_statistical_tests.ipynb
 ├── tests/
-│   └── test_cleaning.py
+│   ├── test_cleaning.py
+│   └── test_stats.py
 ├── reports/figures/     charts from the notebooks
 └── dashboard/           Power BI report (coming later)
 ```
@@ -126,7 +145,7 @@ You'll need Python 3.11 and MySQL 8.
    ```powershell
    python src/load_to_mysql.py
    ```
-5. Open `notebooks/01_data_cleaning_eda.ipynb` and run all cells. It saves the charts to `reports/figures/` and the clean table to `data/processed/`.
+5. Open `notebooks/01_data_cleaning_eda.ipynb` and run all cells. It saves the charts to `reports/figures/` and the clean table to `data/processed/`. Then run `notebooks/02_statistical_tests.ipynb`, which reads that table.
 6. Run the tests:
    ```powershell
    pytest
