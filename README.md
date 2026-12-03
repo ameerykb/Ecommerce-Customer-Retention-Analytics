@@ -18,8 +18,8 @@ Dataset: [Brazilian E-Commerce Public Dataset by Olist](https://www.kaggle.com/d
 | 2 | Clean the data, build one row per order, explore it with charts | Done |
 | 3 | Statistical tests to check whether the patterns are real | Done |
 | 4 | Customer segmentation (RFM + K-Means) | Done |
-| 5 | Model to predict late deliveries / bad reviews, explained with SHAP | Next |
-| 6 | Business recommendations | Not started |
+| 5 | Model to predict bad reviews, explained with SHAP | Done |
+| 6 | Business recommendations | Next |
 | 7 | Power BI dashboard connected to MySQL | Not started |
 
 ## What I've found so far
@@ -100,7 +100,19 @@ K-Means picked up something RFM can't see. About 11% of customers gave very low 
 
 The notebook ends with a suggested action for each group, from win-back offers for at-risk high spenders to checking sellers and product listings for the unhappy-on-time group.
 
-The SQL behind the Phase 1 findings is in [`sql/02_business_analysis.sql`](sql/02_business_analysis.sql), with the results written under each query. The cleaning steps and the first nine charts are in [`notebooks/01_data_cleaning_eda.ipynb`](notebooks/01_data_cleaning_eda.ipynb), the tests are in [`notebooks/02_statistical_tests.ipynb`](notebooks/02_statistical_tests.ipynb), and the segmentation is in [`notebooks/03_customer_segmentation.ipynb`](notebooks/03_customer_segmentation.ipynb).
+### Predicting bad reviews
+
+In Phase 5 I built a model to flag orders likely to get a 1 or 2 star review, so customer service could step in first. I trained it on orders up to March 2018 and tested it on April to August 2018, the way it would be used in practice.
+
+What the model is allowed to know makes the biggest difference. Using only information from the moment of purchase, it does only a bit better than guessing (ROC AUC 0.62). Once it also knows how the delivery went, it gets much better (ROC AUC 0.71). If Olist contacted the 10% of delivered orders the model is most worried about, it would reach 38% of the customers about to leave a bad review. That's nearly four times better than picking customers at random. XGBoost was only slightly better than logistic regression, because a few strong signals do most of the work.
+
+SHAP confirmed that the delay matters most, and showed that most of the damage happens in the first week of lateness. Arriving early hardly helps compared with arriving on time.
+
+![Effect of the delay on bad-review risk](reports/figures/18_shap_delay.png)
+
+It also pointed to something I hadn't noticed before: orders with several items get far more bad reviews, even when they arrive on time (25% against 7.5% for single-item orders). When the items come from two different sellers, 46% of orders get a bad review. My guess is that these items arrive in separate parcels and customers review the order before everything has turned up. The review comments could confirm that.
+
+The SQL behind the Phase 1 findings is in [`sql/02_business_analysis.sql`](sql/02_business_analysis.sql), with the results written under each query. The cleaning steps and the first nine charts are in [`notebooks/01_data_cleaning_eda.ipynb`](notebooks/01_data_cleaning_eda.ipynb), the tests are in [`notebooks/02_statistical_tests.ipynb`](notebooks/02_statistical_tests.ipynb), the segmentation is in [`notebooks/03_customer_segmentation.ipynb`](notebooks/03_customer_segmentation.ipynb), and the model is in [`notebooks/04_bad_review_model.ipynb`](notebooks/04_bad_review_model.ipynb).
 
 ## How the data was cleaned
 
@@ -116,7 +128,7 @@ The cleaning code is in [`src/cleaning.py`](src/cleaning.py) so the later phases
 
 ## Tools
 
-MySQL, Python (pandas, SQLAlchemy, SciPy, scikit-learn, Matplotlib, Seaborn), Jupyter and Pytest so far. Later phases will add XGBoost and SHAP for modelling, and Power BI for the dashboard.
+MySQL, Python (pandas, SQLAlchemy, SciPy, scikit-learn, XGBoost, SHAP, Matplotlib, Seaborn), Jupyter and Pytest so far. Power BI comes in at the end for the dashboard.
 
 ## Project structure
 
@@ -133,15 +145,18 @@ olist-customer-analytics/
 │   ├── data.py            reads the tables into pandas
 │   ├── cleaning.py        builds the clean one-row-per-order table
 │   ├── stats.py           effect sizes and confidence intervals
-│   └── segmentation.py    customer table, RFM scores and cluster names
+│   ├── segmentation.py    customer table, RFM scores and cluster names
+│   └── modeling.py        model features, time split and evaluation
 ├── notebooks/
 │   ├── 01_data_cleaning_eda.ipynb
 │   ├── 02_statistical_tests.ipynb
-│   └── 03_customer_segmentation.ipynb
+│   ├── 03_customer_segmentation.ipynb
+│   └── 04_bad_review_model.ipynb
 ├── tests/
 │   ├── test_cleaning.py
 │   ├── test_stats.py
-│   └── test_segmentation.py
+│   ├── test_segmentation.py
+│   └── test_modeling.py
 ├── reports/figures/     charts from the notebooks
 └── dashboard/           Power BI report (coming later)
 ```
@@ -162,7 +177,7 @@ You'll need Python 3.11 and MySQL 8.
    ```powershell
    python src/load_to_mysql.py
    ```
-5. Open `notebooks/01_data_cleaning_eda.ipynb` and run all cells. It saves the charts to `reports/figures/` and the clean table to `data/processed/`. Then run `notebooks/02_statistical_tests.ipynb` and `notebooks/03_customer_segmentation.ipynb`, which both read that table.
+5. Open `notebooks/01_data_cleaning_eda.ipynb` and run all cells. It saves the charts to `reports/figures/` and the clean table to `data/processed/`. Then run notebooks 02, 03 and 04 in order. They all read that table.
 6. Run the tests:
    ```powershell
    pytest
