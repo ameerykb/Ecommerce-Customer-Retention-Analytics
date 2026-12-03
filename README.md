@@ -1,120 +1,206 @@
-# Olist Customer Retention & Experience Analytics
+<div align="center">
 
-Olist is a Brazilian marketplace that connects small shops to bigger online stores. Its public dataset has about 100,000 real orders from 2016 to 2018, spread over 9 linked tables (customers, orders, items, payments, reviews, products, sellers and so on).
+# 🛒 E-commerce Customer Retention Analytics
 
-When I first looked at the data, one number stood out: almost nobody buys from Olist twice. So the question behind this project is simple:
+### SQL analysis · statistical testing · RFM & K-Means segmentation · bad-review model with SHAP · Power BI dashboard
 
-**Why don't customers come back, and what could Olist do about it?**
+Why do **97% of customers never come back**? An end-to-end analysis of **~100,000 real orders** from Olist, a Brazilian online marketplace, turned into **five evidence-backed recommendations** and a **three-page Power BI dashboard**.
 
-I'm working through it in phases, from SQL analysis to statistics, segmentation, a predictive model and a Power BI dashboard. This README gets updated as each phase is finished.
+📊 **[Dashboard (PDF)](dashboard/customer_retention_dashboard.pdf)** &nbsp;·&nbsp; 💡 **[Recommendations](reports/recommendations.md)** &nbsp;·&nbsp; 🗄️ **[SQL analysis](sql/02_business_analysis.sql)** &nbsp;·&nbsp; 📓 **[Notebooks](notebooks/)**
 
-Dataset: [Brazilian E-Commerce Public Dataset by Olist](https://www.kaggle.com/datasets/olistbr/brazilian-ecommerce) (Kaggle)
+![Python](https://img.shields.io/badge/Python-3.11-3776AB?style=for-the-badge&logo=python&logoColor=white)
+![MySQL](https://img.shields.io/badge/MySQL-8-4479A1?style=for-the-badge&logo=mysql&logoColor=white)
+![pandas](https://img.shields.io/badge/pandas-Data%20Analysis-150458?style=for-the-badge&logo=pandas&logoColor=white)
+![SciPy](https://img.shields.io/badge/SciPy-Statistics-8CAAE6?style=for-the-badge&logo=scipy&logoColor=white)
+![scikit-learn](https://img.shields.io/badge/scikit--learn-K--Means-F7931E?style=for-the-badge&logo=scikitlearn&logoColor=white)
+![XGBoost](https://img.shields.io/badge/XGBoost-Classifier-006400?style=for-the-badge)
+![SHAP](https://img.shields.io/badge/SHAP-Explainability-FF0D57?style=for-the-badge)
+![Power BI](https://img.shields.io/badge/Power%20BI-Dashboard-F2C811?style=for-the-badge&logo=powerbi&logoColor=black)
+![Jupyter](https://img.shields.io/badge/Jupyter-Notebooks-F37626?style=for-the-badge&logo=jupyter&logoColor=white)
+![Pytest](https://img.shields.io/badge/Pytest-29%20tests-0A9EDC?style=for-the-badge&logo=pytest&logoColor=white)
 
-## Progress
+**[TL;DR](#-tldr) · [Dashboard](#-dashboard) · [Findings](#-what-i-found) · [Statistics](#-checking-it-with-statistics) · [Segments](#-customer-segments) · [Model](#-predicting-bad-reviews) · [Recommendations](#-recommendations) · [Getting started](#-getting-started)**
 
-| Phase | What I'm doing | Status |
-|---|---|---|
-| 1 | Load the data into MySQL and answer business questions with SQL | Done |
-| 2 | Clean the data, build one row per order, explore it with charts | Done |
-| 3 | Statistical tests to check whether the patterns are real | Done |
-| 4 | Customer segmentation (RFM + K-Means) | Done |
-| 5 | Model to predict bad reviews, explained with SHAP | Done |
-| 6 | Business recommendations | Done |
-| 7 | Power BI dashboard connected to MySQL | Next |
+</div>
 
-## What I've found so far
+---
 
-The analysis covers January 2017 to August 2018. 2016 has only a few hundred orders and the last weeks of 2018 are almost empty, so I left them out of the trends.
+## ⚡ TL;DR
 
-### Growth stopped in 2018
+- **Context:** [Olist](https://olist.com/) is a Brazilian e-commerce company. Small shops sell through it, and Olist lists their products on the big online marketplaces in Brazil and handles the orders.
+- **Question:** almost nobody buys from Olist twice. Why, and what could Olist do about it?
+- **Data:** the public dataset Olist released on Kaggle: ~100k real orders from 2016 to 2018 across 9 linked tables (customers, orders, items, payments, reviews, products, sellers), loaded into **MySQL** and analysed from January 2017 to August 2018.
+- **Retention:** only **3%** of customers ordered again, and about **2.1%** once same-day split orders are removed. Growth stalled in 2018 at roughly 6,000-7,000 orders a month.
+- **Biggest driver of bad reviews:** late delivery. Reviews fall from **4.3★** for early orders to **1.7★** for orders more than a week late (a large effect, confirmed with a Mann-Whitney test).
+- **Surprise:** a bad first review does **not** predict whether someone comes back (p = 0.085). What they buy matters more, and the category that looked best for repeat customers (home appliances) turned out to be mostly same-day split orders.
+- **Segments:** "at-risk high spenders" are **15% of customers but 27% of revenue**. K-Means also found **11% of customers who were unhappy even though their delivery was on time**, with office furniture buyers there twice as often.
+- **Model:** XGBoost flags bad reviews at delivery time with **ROC AUC 0.71**. Checking the riskiest 10% of orders catches **38%** of bad reviews, nearly 4× better than random. SHAP shows the first week of lateness does most of the damage.
+- **Output:** five recommendations, a Power BI dashboard, and **29 passing tests** for the reusable code.
 
-Orders grew steadily through 2017 and peaked in November 2017 (7,288 orders, Black Friday). After that they stayed flat at around 6,100 to 7,100 orders a month. The first eight months of 2018 still had 2.4 times the orders of the same months in 2017, but the growth itself had stopped. Customers spend about the same per order the whole time (median R$105), so the business grew by getting more orders, not bigger ones.
+<div align="center">
+
+| 📦 Orders analysed | 🔁 Real return rate | ⏰ Late deliveries | ⭐ Review: on time vs late | 🎯 Bad reviews caught (top 10%) |
+|:---:|:---:|:---:|:---:|:---:|
+| **96,203** | **~2.1%** | **8.1%** | **4.29★ vs 2.57★** | **38%** |
+
+</div>
+
+> **Scope:** this is historical data from one marketplace (2016-2018). The numbers describe this dataset, and the recommendations are ideas to test, not proven results.
+
+## 🗺️ How I worked
+
+| Phase | What I did | Where |
+|:---:|---|---|
+| 1 | Loaded the 9 tables into MySQL and answered business questions with SQL (joins, CTEs, window functions) | [`sql/`](sql/) |
+| 2 | Cleaned the data, built one row per order, explored it with charts | [`01_data_cleaning_eda`](notebooks/01_data_cleaning_eda.ipynb) |
+| 3 | Tested whether the patterns are real, with effect sizes | [`02_statistical_tests`](notebooks/02_statistical_tests.ipynb) |
+| 4 | Grouped customers with RFM rules and K-Means | [`03_customer_segmentation`](notebooks/03_customer_segmentation.ipynb) |
+| 5 | Built a model to predict bad reviews, explained with SHAP | [`04_bad_review_model`](notebooks/04_bad_review_model.ipynb) |
+| 6 | Turned everything into business recommendations | [`recommendations.md`](reports/recommendations.md) |
+| 7 | Built a Power BI dashboard | [`dashboard/`](dashboard/) |
+
+## 📊 Dashboard
+
+A three-page Power BI report, so the main numbers can be explored without running any code. It reads the cleaned files the notebooks produce (`orders_clean.parquet` and `customer_segments.csv`), so it uses exactly the same cleaning rules and matches the notebooks.
+
+**Sales overview**: orders, revenue, average order value and review score, orders per month, and the top 10 categories by revenue.
+
+![Sales overview page](dashboard/page1_sales_overview.png)
+
+**Delivery & reviews**: how often orders arrive late, late deliveries by state, and how the average review falls as the delay grows (early in blue, late in orange).
+
+![Delivery and reviews page](dashboard/page2_delivery_reviews.png)
+
+**Customers**: the RFM segments, with each segment's share of customers next to its share of revenue, and a summary of the six K-Means clusters.
+
+![Customers page](dashboard/page3_customers.png)
+
+<details>
+<summary><strong>🛠️ How the dashboard is built</strong></summary>
+
+- Two tables: `orders_clean` (one row per order) and `customer_segments` (one row per customer), linked one-to-many on `customer_unique_id`.
+- Report-level filters keep the same scope as the analysis: delivered orders, bought between January 2017 and August 2018.
+- DAX measures for orders, revenue, late %, bad-review %, return rate and segment shares (using `ALLSELECTED` so the shares work for both segments and clusters).
+- A custom colour theme ([`olist_theme.json`](dashboard/olist_theme.json)): steel blue throughout, orange only for late deliveries.
+
+Files: [`customer_retention_dashboard.pbix`](dashboard/customer_retention_dashboard.pbix) (Power BI Desktop) and [`customer_retention_dashboard.pdf`](dashboard/customer_retention_dashboard.pdf).
+
+</details>
+
+## 🔍 What I found
+
+### 📉 Growth stopped in 2018
+
+Orders grew steadily through 2017 and peaked in November 2017 (7,288 orders, Black Friday). After that they stayed flat at around 6,100 to 7,100 a month. The first eight months of 2018 still had 2.4 times the orders of the same months in 2017, but the growth itself had stopped. Customers spent about the same per order the whole time (median R$105), so the business grew by getting more orders, not bigger ones.
 
 ![Orders and revenue per month](reports/figures/01_monthly_orders_revenue.png)
 
-### Almost nobody comes back
+### 🔁 Almost nobody comes back
 
-Out of about 93,000 customers, 97% placed only one order. Only 3% ordered again.
+Out of about 93,000 customers, 97% placed only one order and only 3% ordered again. When I looked at the gap between first and second orders, 30% of these "repeat" customers had ordered again on the same day. That looks like one shopping trip split into two orders rather than someone coming back. Leaving those out, the real return rate is closer to **2.1%**.
 
-When I looked at the gap between first and second orders, 30% of these "repeat" customers had ordered again on the same day. That looks like one shopping trip split into two orders rather than someone coming back. Leaving those out, the real return rate is closer to **2.1%**.
+### ⏰ Late deliveries ruin reviews
 
-### Late deliveries ruin reviews
+About 8% of delivered orders arrive after the date Olist promised, and reviews drop steadily the later an order is:
 
-About 8% of delivered orders arrive after the date Olist promised. Reviews drop steadily the later an order is:
-
-- delivered early: around 4.2 to 4.3 stars
-- 1 to 3 days late: 3.8 stars
-- 4 to 7 days late: 2.3 stars
-- more than a week late: about 1.7 stars
+| Delivery | Average review |
+|---|:---:|
+| 7+ days early | 4.32★ |
+| 0-7 days early | 4.20★ |
+| 1-3 days late | 3.77★ |
+| 4-7 days late | 2.32★ |
+| 8+ days late | ~1.7★ |
 
 Almost half of late orders (46%) get a 1-star review, compared with under 7% of on-time ones.
 
 ![Average review by delivery delay](reports/figures/04_review_by_delay.png)
 
-### But bad experiences don't explain why people don't return
+### 🤔 But bad experiences don't explain why people don't return
 
-I expected unhappy customers to be the ones who never come back. The data mostly didn't support that. Customers whose first review was 1 star returned at about the same rate (2.9%) as those who gave 5 stars (3.1%), and the statistical test found no real link (p = 0.085). A late first delivery does lower the return rate a little, from 3.05% to 2.44%, but that's too small to explain why 97% never come back.
+I expected unhappy customers to be the ones who never come back. The data mostly didn't support that. Customers whose first review was 1 star returned at about the same rate (2.9%) as those who gave 5 stars (3.1%). A late first delivery does lower the return rate a little, from 3.05% to 2.44%, but that's far too small to explain why 97% never return.
 
-What a customer buys matters more. At first, home appliances looked like the best category for repeat customers (8.9%). When I checked the dates, though, 48 of its 60 "returning" customers had placed their second order on the same day as the first, so they weren't really coming back. Counting only people who returned on a later day, the categories that stand out are fashion bags and accessories (3.5%), furniture and decor (2.8%), sports and leisure (2.7%) and bed, bath and table (2.6%), against an average of 2.1%. These are the customers worth targeting with second-order offers.
+What a customer buys matters more. At first, home appliances looked like the best category for repeat customers (8.9%). When I checked the dates, though, 48 of its 60 "returning" customers had placed their second order on the same day as the first. Counting only people who came back on a later day, the categories that stand out are fashion bags and accessories (3.5%), furniture and decor (2.8%), sports and leisure (2.7%) and bed, bath and table (2.6%), against an average of 2.1%.
 
 ![Repeat rate by category with confidence intervals](reports/figures/10_repeat_rate_by_category_ci.png)
 
-### Late deliveries depend on where the order goes
+### 🗺️ Late deliveries depend on where the order goes
 
 The late rate barely changes between product categories, but it changes a lot between states. The north-east is late most often (Alagoas 24%, Maranhão 20%), and Rio de Janeiro has the most late orders overall because it's such a big market (13.5% late, about 1,660 orders). São Paulo, with 42% of all orders, is only 5.9% late.
 
+It isn't just distance. States in the far north wait 20 to 30 days but are rarely late, because Olist gives them generous estimates. The north-east gets much tighter estimates for similar delivery times. Rio and São Paulo get almost the same safety margin, but deliveries to Rio are far less predictable (the middle half of Rio orders spans 10.3 days against 6.1 in São Paulo), so Rio misses the promise twice as often.
+
 ![Late deliveries by state](reports/figures/06_late_by_state.png)
 
-It isn't just distance. States in the far north wait 20 to 30 days but are rarely late, because Olist gives them generous estimates. The north-east gets much tighter estimates for similar delivery times. Rio and São Paulo get almost the same safety margin, but deliveries to Rio are far less predictable: the middle half of Rio orders spans 10.3 days against 6.1 in São Paulo. So Rio misses the promise twice as often (13.5% against 5.9%).
-
-![Delivery times in Rio and São Paulo](reports/figures/11_delivery_time_rio_vs_sao_paulo.png)
-
-### Smaller things worth knowing
+<details>
+<summary><strong>📌 Smaller things worth knowing</strong></summary>
 
 - Three in four orders are paid by credit card, and 68% of card buyers split the payment into instalments. Payment method has no effect on reviews.
 - People shop mostly on weekday afternoons. Saturday is the quietest day, while Sunday evenings are busy.
+- Revenue is spread across many categories: the biggest, health and beauty, brings in only 9%.
 
-### Checking it all with statistics
+![Delivery times in Rio and São Paulo](reports/figures/11_delivery_time_rio_vs_sao_paulo.png)
 
-A pattern in a chart can still be luck, so in Phase 3 I tested each finding. With 96,000 orders almost any difference comes out "significant", so I also looked at effect sizes to judge whether a difference actually matters.
+</details>
+
+## 🧪 Checking it with statistics
+
+A pattern in a chart can still be luck, so I tested each finding. With 96,000 orders almost any difference comes out "significant", so I also looked at effect sizes to judge whether a difference actually matters.
 
 | Question | Test | Result |
 |---|---|---|
-| Do late orders get lower reviews? | Mann-Whitney U | Yes, a large effect: 1.73 stars lower (95% CI 1.69 to 1.77) |
-| Does a bad first review stop people coming back? | chi-square | No (p = 0.085) |
-| Does a late first delivery stop people coming back? | two-proportion z-test | Yes, but slightly: 3.05% vs 2.44% |
-| Does the repeat rate differ by category? | chi-square + Benjamini-Hochberg | Yes, but the effect is small (Cramér's V 0.06) |
-| Are Rio's deliveries less predictable than São Paulo's? | Levene's test | Yes, about 1.7 times the spread |
+| Do late orders get lower reviews? | Mann-Whitney U | ✅ Yes, a large effect: 1.73 stars lower (95% CI 1.69 to 1.77) |
+| Does a bad first review stop people coming back? | Chi-square | ❌ No (p = 0.085) |
+| Does a late first delivery stop people coming back? | Two-proportion z-test | ✅ Yes, but slightly: 3.05% vs 2.44% |
+| Does the repeat rate differ by category? | Chi-square + Benjamini-Hochberg | ✅ Yes, but the effect is small (Cramér's V 0.06) |
+| Are Rio's deliveries less predictable than São Paulo's? | Levene's test | ✅ Yes, about 1.7 times the spread |
 
-### Grouping the customers
+## 👥 Customer segments
 
-In Phase 4 I grouped customers two ways. RFM segments use simple rules based on how recently each customer bought and how much they spent. K-Means clustering finds groups on its own from six features, including reviews, late deliveries and instalments.
+I grouped customers two ways. **RFM segments** use simple rules based on how recently each customer bought and how much they spent. **K-Means** finds groups on its own from six features, including reviews, late deliveries and instalments.
 
 RFM shows where the money is. The biggest opportunity is a group I called **at-risk high spenders**: 15% of customers who spent a lot (median R$210) but haven't bought anything in over a year. They account for 27% of all revenue.
 
 ![RFM segments](reports/figures/12_rfm_segments.png)
 
-K-Means picked up something RFM can't see. About 11% of customers gave very low reviews (1.8 stars on average) even though their order arrived on time, so something other than delivery went wrong. Office furniture buyers end up in this group 20% of the time, almost twice as often as anyone else, which fits the low reviews I'd already seen for that category. It also found a group of big-ticket instalment buyers: 14% of customers who bring in 32% of revenue and split their payment into about 8 instalments.
+K-Means picked up something RFM can't see. About 11% of customers gave very low reviews (1.8 stars on average) even though their order arrived on time, so something other than delivery went wrong. Office furniture buyers end up in this group 20% of the time, almost twice as often as anyone else. It also found **big-ticket instalment buyers**: 14% of customers who bring in 32% of revenue and split their payment into about 8 instalments.
 
 ![Cluster profiles](reports/figures/14_cluster_profiles.png)
 
-The notebook ends with a suggested action for each group, from win-back offers for at-risk high spenders to checking sellers and product listings for the unhappy-on-time group.
+## 🤖 Predicting bad reviews
 
-### Predicting bad reviews
+I built a model to flag orders likely to get a 1 or 2 star review, so customer service could step in first. It's trained on orders up to March 2018 and tested on April to August 2018, the way it would be used in practice.
 
-In Phase 5 I built a model to flag orders likely to get a 1 or 2 star review, so customer service could step in first. I trained it on orders up to March 2018 and tested it on April to August 2018, the way it would be used in practice.
+| Model | Information used | ROC AUC | PR AUC | Bad reviews caught in top 10% |
+|---|---|:---:|:---:|:---:|
+| Baseline | nothing | 0.50 | 0.10 | 10% |
+| Logistic regression | at purchase | 0.62 | 0.19 | 21% |
+| XGBoost | at purchase | 0.62 | 0.19 | 24% |
+| Logistic regression | at delivery | 0.70 | 0.29 | 34% |
+| 🥇 **XGBoost** | **at delivery** | **0.71** | **0.35** | **38%** |
 
-What the model is allowed to know makes the biggest difference. Using only information from the moment of purchase, it does only a bit better than guessing (ROC AUC 0.62). Once it also knows how the delivery went, it gets much better (ROC AUC 0.71). If Olist contacted the 10% of delivered orders the model is most worried about, it would reach 38% of the customers about to leave a bad review. That's nearly four times better than picking customers at random. XGBoost was only slightly better than logistic regression, because a few strong signals do most of the work.
+What the model is allowed to know matters far more than which model I use. At purchase it does only a bit better than guessing. Once it knows how the delivery went, contacting the riskiest 10% of orders would reach 38% of the customers about to leave a bad review. XGBoost is only slightly better than logistic regression, because a few strong signals do most of the work.
 
-SHAP confirmed that the delay matters most, and showed that most of the damage happens in the first week of lateness. Arriving early hardly helps compared with arriving on time.
+SHAP shows that the delay matters most, and that most of the damage happens in the first week of lateness. Arriving early hardly helps compared with arriving on time.
 
 ![Effect of the delay on bad-review risk](reports/figures/18_shap_delay.png)
 
-It also pointed to something I hadn't noticed before: orders with several items get far more bad reviews, even when they arrive on time (25% against 7.5% for single-item orders). When the items come from two different sellers, 46% of orders get a bad review. My guess is that these items arrive in separate parcels and customers review the order before everything has turned up. The review comments could confirm that.
+It also pointed to something I hadn't noticed: **orders with several items get far more bad reviews, even when they arrive on time** (25% against 7.5% for single-item orders). When the items come from two different sellers, 46% get a bad review. My guess is that the items arrive in separate parcels and customers review the order before everything has turned up.
 
-The SQL behind the Phase 1 findings is in [`sql/02_business_analysis.sql`](sql/02_business_analysis.sql), with the results written under each query. The cleaning steps and the first nine charts are in [`notebooks/01_data_cleaning_eda.ipynb`](notebooks/01_data_cleaning_eda.ipynb), the tests are in [`notebooks/02_statistical_tests.ipynb`](notebooks/02_statistical_tests.ipynb), the segmentation is in [`notebooks/03_customer_segmentation.ipynb`](notebooks/03_customer_segmentation.ipynb), and the model is in [`notebooks/04_bad_review_model.ipynb`](notebooks/04_bad_review_model.ipynb).
+## 💡 Recommendations
 
-## How the data was cleaned
+The full write-up, with the evidence for each point, is in [`reports/recommendations.md`](reports/recommendations.md). In short:
+
+| # | Recommendation | Why |
+|:---:|---|---|
+| 1 | **Set delivery promises from each region's real delivery times** | Would have cut late deliveries in 2018 from 9.4% to 5.7%, with promises about 3 days longer on average |
+| 2 | **Tell customers before an order goes late** | The risk of a bad review jumps as soon as the promised date passes. Only needs the dates Olist already has |
+| 3 | **Look into multi-item and multi-seller orders** | 10% of orders but 21% of bad reviews, even when on time. Split shipments are the likely cause |
+| 4 | **Check the sellers behind unhappy on-time orders** | Starting with office furniture, whose buyers are unhappy about twice as often |
+| 5 | **Aim win-back offers at the right people** | At-risk high spenders (27% of revenue) and new home & lifestyle buyers, not everyone |
+
+Late orders and multi-item orders together are only 17% of orders but cause about **half of all bad reviews**, so that's where I'd start.
+
+## 🧹 How the data was cleaned
 
 The raw tables have several rows per order (one per item, per payment, per review), so I combined them into a single table with one row per order and 36 columns. The main decisions:
 
@@ -124,47 +210,55 @@ The raw tables have several rows per order (one per item, per payment, per revie
 - 166 orders show the carrier collecting the parcel before the customer bought it. These look like recording errors, so I flagged them instead of deleting them.
 - Two product categories had no English name, so I translated them by hand. Products with no category are marked `unknown`.
 
-The cleaning code is in [`src/cleaning.py`](src/cleaning.py) so the later phases use exactly the same rules, and it's covered by tests in [`tests/`](tests/).
+The cleaning code is in [`src/cleaning.py`](src/cleaning.py), so every later step uses exactly the same rules, and it's covered by tests.
 
-## Tools
+## 🧰 Technology stack
 
-MySQL, Python (pandas, SQLAlchemy, SciPy, scikit-learn, XGBoost, SHAP, Matplotlib, Seaborn), Jupyter and Pytest so far. Power BI comes in at the end for the dashboard.
+| Layer | Technologies |
+|---|---|
+| Database & SQL | MySQL 8 (joins, subqueries, CTEs, window functions), SQLAlchemy, PyMySQL |
+| Data & features | pandas, NumPy, Parquet |
+| Statistics | SciPy (Mann-Whitney U, chi-square, z-tests, Levene), effect sizes, Wilson intervals, Benjamini-Hochberg |
+| Segmentation | RFM scoring, scikit-learn (StandardScaler, K-Means, silhouette) |
+| Modelling | scikit-learn (logistic regression), XGBoost, SHAP |
+| Visualisation | Matplotlib, Seaborn, Power BI (DAX, custom theme) |
+| Quality | Pytest (29 tests), reusable modules in `src/` |
 
-## Project structure
+## 🗂️ Project structure
 
 ```
 olist-customer-analytics/
 ├── data/
-│   ├── raw/            Kaggle CSVs (not in Git)
-│   └── processed/      cleaned order table (not in Git)
+│   ├── raw/                Kaggle CSVs (not in Git)
+│   └── processed/          cleaned order and customer tables (not in Git)
 ├── sql/
-│   ├── 01_schema.sql              MySQL tables and keys
-│   └── 02_business_analysis.sql   business questions and results
+│   ├── 01_schema.sql               MySQL tables and keys
+│   └── 02_business_analysis.sql    business questions and results
 ├── src/
-│   ├── load_to_mysql.py   loads the CSVs into MySQL
-│   ├── data.py            reads the tables into pandas
-│   ├── cleaning.py        builds the clean one-row-per-order table
-│   ├── stats.py           effect sizes and confidence intervals
-│   ├── segmentation.py    customer table, RFM scores and cluster names
-│   └── modeling.py        model features, time split and evaluation
+│   ├── load_to_mysql.py    loads the CSVs into MySQL
+│   ├── data.py             reads the tables into pandas
+│   ├── cleaning.py         builds the clean one-row-per-order table
+│   ├── stats.py            effect sizes and confidence intervals
+│   ├── segmentation.py     customer table, RFM scores and cluster names
+│   └── modeling.py         model features, time split and evaluation
 ├── notebooks/
 │   ├── 01_data_cleaning_eda.ipynb
 │   ├── 02_statistical_tests.ipynb
 │   ├── 03_customer_segmentation.ipynb
 │   ├── 04_bad_review_model.ipynb
 │   └── 05_recommendation_estimates.ipynb
-├── tests/
-│   ├── test_cleaning.py
-│   ├── test_stats.py
-│   ├── test_segmentation.py
-│   └── test_modeling.py
+├── tests/                  29 tests for the code in src/
 ├── reports/
-│   ├── recommendations.md   what I'd suggest to Olist, with the evidence
-│   └── figures/             charts from the notebooks
-└── dashboard/           Power BI report (coming later)
+│   ├── recommendations.md  what I'd suggest to Olist, with the evidence
+│   └── figures/            charts from the notebooks
+└── dashboard/
+    ├── customer_retention_dashboard.pbix   Power BI report
+    ├── customer_retention_dashboard.pdf    PDF export of the report
+    ├── olist_theme.json                    colour theme
+    └── page1-3_*.png                       dashboard screenshots
 ```
 
-## Running it yourself
+## ⚡ Getting started
 
 You'll need Python 3.11 and MySQL 8.
 
@@ -174,30 +268,43 @@ You'll need Python 3.11 and MySQL 8.
    .venv\Scripts\activate
    pip install -r requirements.txt
    ```
-2. Download the dataset from Kaggle and put the 9 CSV files in `data/raw/`.
+2. Download the [Olist dataset](https://www.kaggle.com/datasets/olistbr/brazilian-ecommerce) from Kaggle and put the 9 CSV files in `data/raw/`.
 3. Copy `.env.example` to `.env` and fill in your MySQL password.
 4. Load everything into MySQL:
    ```powershell
    python src/load_to_mysql.py
    ```
-5. Open `notebooks/01_data_cleaning_eda.ipynb` and run all cells. It saves the charts to `reports/figures/` and the clean table to `data/processed/`. Then run notebooks 02 to 05 in order. They all read that table.
-6. Run the tests:
-   ```powershell
-   pytest
-   ```
+5. Run the notebooks in order, starting with `01_data_cleaning_eda.ipynb`. It saves the charts to `reports/figures/` and the clean tables to `data/processed/`, which notebooks 02 to 05 read.
 
-If you don't want to set up MySQL, the notebook can read the CSV files directly: set the environment variable `OLIST_SOURCE=csv` before starting Jupyter.
+If you don't want to set up MySQL, the notebooks can read the CSV files directly: set the environment variable `OLIST_SOURCE=csv` before starting Jupyter.
 
-## Recommendations
+To open the dashboard, run the notebooks first so `data/processed/` exists, then open `dashboard/customer_retention_dashboard.pbix` in Power BI Desktop. If your project folder is somewhere else, update the two file paths under **Transform data → Data source settings**.
 
-The full write-up, with the evidence for each point, is in [`reports/recommendations.md`](reports/recommendations.md). In short:
+## ✅ Testing
 
-1. **Set delivery promises from each region's real delivery times.** Basing each state's promise on how long past orders actually took would have cut late deliveries in 2018 from 9.4% to 5.7%, at the cost of promises about 3 days longer on average.
-2. **Tell customers before an order goes late.** The risk of a bad review jumps as soon as the promised date passes, so an honest update a day or two before can prevent a lot of damage. This only needs the dates Olist already has.
-3. **Look into multi-item and multi-seller orders.** They're 10% of orders but 21% of bad reviews, even when delivered on time. Split shipments are the likely cause, and the fixes would be cheap.
-4. **Check the sellers behind unhappy on-time orders,** starting with office furniture, whose buyers are unhappy about twice as often as average.
-5. **Aim win-back and second-order offers at the right people:** at-risk high spenders (15% of customers, 27% of revenue) and new home and lifestyle buyers, not everyone.
+```powershell
+pytest
+```
 
-Late orders and multi-item orders together are only 17% of orders but cause about half of all bad reviews, so that's where I'd start.
+29 tests cover the cleaning rules (one row per order, latest review, late flag, analysis period, repeat customers), the statistics helpers (Wilson intervals, z-test, Cramér's V, rank-biserial), RFM scoring and cluster naming, and the model helpers (feature table, time split, top-10% capture).
 
-The extra calculations behind these numbers are in [`notebooks/05_recommendation_estimates.ipynb`](notebooks/05_recommendation_estimates.ipynb).
+## 🔐 Limitations
+
+- **One marketplace, 2016-2018.** The exact numbers may not hold for other businesses or for Olist today.
+- **Some explanations are educated guesses.** Split shipments and problems with furniture sellers fit the data, but the review comments would need to be read to confirm them.
+- **The recommendation estimates are rough.** The delivery-promise test only uses the customer's state, and the win-back figures are illustrations, not forecasts. Each idea should be tested on a small scale (an A/B test) first.
+- **"Came back on a later day" can be defined in slightly different ways**, which moves the real return rate between about 2.1% and 2.2%.
+- **Data:** the [Olist dataset](https://www.kaggle.com/datasets/olistbr/brazilian-ecommerce) is published on Kaggle by Olist. The raw files aren't included in this repo; download them from Kaggle and follow its licence.
+
+## 👤 Author
+
+**Ameer Yakoob M T**
+B.E. Artificial Intelligence & Data Science · Python · SQL · Machine Learning · Power BI
+
+[![GitHub](https://img.shields.io/badge/GitHub-ameerykb-181717?style=flat-square&logo=github)](https://github.com/ameerykb)
+[![LinkedIn](https://img.shields.io/badge/LinkedIn-Profile-0A66C2?style=flat-square&logo=linkedin)](https://www.linkedin.com/in/ameer-yakoob-m-t-1b2194287/)
+[![Portfolio](https://img.shields.io/badge/Portfolio-Website-00C7B7?style=flat-square)](https://ameeryakoob.netlify.app/)
+
+---
+
+<div align="center"><sub>Built as a data science portfolio project</sub></div>
