@@ -17,8 +17,8 @@ Dataset: [Brazilian E-Commerce Public Dataset by Olist](https://www.kaggle.com/d
 | 1 | Load the data into MySQL and answer business questions with SQL | Done |
 | 2 | Clean the data, build one row per order, explore it with charts | Done |
 | 3 | Statistical tests to check whether the patterns are real | Done |
-| 4 | Customer segmentation (RFM + K-Means) | Next |
-| 5 | Model to predict late deliveries / bad reviews, explained with SHAP | Not started |
+| 4 | Customer segmentation (RFM + K-Means) | Done |
+| 5 | Model to predict late deliveries / bad reviews, explained with SHAP | Next |
 | 6 | Business recommendations | Not started |
 | 7 | Power BI dashboard connected to MySQL | Not started |
 
@@ -86,7 +86,21 @@ A pattern in a chart can still be luck, so in Phase 3 I tested each finding. Wit
 | Does the repeat rate differ by category? | chi-square + Benjamini-Hochberg | Yes, but the effect is small (Cramér's V 0.06) |
 | Are Rio's deliveries less predictable than São Paulo's? | Levene's test | Yes, about 1.7 times the spread |
 
-The SQL behind the Phase 1 findings is in [`sql/02_business_analysis.sql`](sql/02_business_analysis.sql), with the results written under each query. The cleaning steps and the first nine charts are in [`notebooks/01_data_cleaning_eda.ipynb`](notebooks/01_data_cleaning_eda.ipynb), and the tests are in [`notebooks/02_statistical_tests.ipynb`](notebooks/02_statistical_tests.ipynb).
+### Grouping the customers
+
+In Phase 4 I grouped customers two ways. RFM segments use simple rules based on how recently each customer bought and how much they spent. K-Means clustering finds groups on its own from six features, including reviews, late deliveries and instalments.
+
+RFM shows where the money is. The biggest opportunity is a group I called **at-risk high spenders**: 15% of customers who spent a lot (median R$210) but haven't bought anything in over a year. They account for 27% of all revenue.
+
+![RFM segments](reports/figures/12_rfm_segments.png)
+
+K-Means picked up something RFM can't see. About 11% of customers gave very low reviews (1.8 stars on average) even though their order arrived on time, so something other than delivery went wrong. Office furniture buyers end up in this group 20% of the time, almost twice as often as anyone else, which fits the low reviews I'd already seen for that category. It also found a group of big-ticket instalment buyers: 14% of customers who bring in 32% of revenue and split their payment into about 8 instalments.
+
+![Cluster profiles](reports/figures/14_cluster_profiles.png)
+
+The notebook ends with a suggested action for each group, from win-back offers for at-risk high spenders to checking sellers and product listings for the unhappy-on-time group.
+
+The SQL behind the Phase 1 findings is in [`sql/02_business_analysis.sql`](sql/02_business_analysis.sql), with the results written under each query. The cleaning steps and the first nine charts are in [`notebooks/01_data_cleaning_eda.ipynb`](notebooks/01_data_cleaning_eda.ipynb), the tests are in [`notebooks/02_statistical_tests.ipynb`](notebooks/02_statistical_tests.ipynb), and the segmentation is in [`notebooks/03_customer_segmentation.ipynb`](notebooks/03_customer_segmentation.ipynb).
 
 ## How the data was cleaned
 
@@ -102,7 +116,7 @@ The cleaning code is in [`src/cleaning.py`](src/cleaning.py) so the later phases
 
 ## Tools
 
-MySQL, Python (pandas, SQLAlchemy, SciPy, Matplotlib, Seaborn), Jupyter and Pytest so far. Later phases will add scikit-learn, XGBoost and SHAP for modelling, and Power BI for the dashboard.
+MySQL, Python (pandas, SQLAlchemy, SciPy, scikit-learn, Matplotlib, Seaborn), Jupyter and Pytest so far. Later phases will add XGBoost and SHAP for modelling, and Power BI for the dashboard.
 
 ## Project structure
 
@@ -118,13 +132,16 @@ olist-customer-analytics/
 │   ├── load_to_mysql.py   loads the CSVs into MySQL
 │   ├── data.py            reads the tables into pandas
 │   ├── cleaning.py        builds the clean one-row-per-order table
-│   └── stats.py           effect sizes and confidence intervals
+│   ├── stats.py           effect sizes and confidence intervals
+│   └── segmentation.py    customer table, RFM scores and cluster names
 ├── notebooks/
 │   ├── 01_data_cleaning_eda.ipynb
-│   └── 02_statistical_tests.ipynb
+│   ├── 02_statistical_tests.ipynb
+│   └── 03_customer_segmentation.ipynb
 ├── tests/
 │   ├── test_cleaning.py
-│   └── test_stats.py
+│   ├── test_stats.py
+│   └── test_segmentation.py
 ├── reports/figures/     charts from the notebooks
 └── dashboard/           Power BI report (coming later)
 ```
@@ -145,7 +162,7 @@ You'll need Python 3.11 and MySQL 8.
    ```powershell
    python src/load_to_mysql.py
    ```
-5. Open `notebooks/01_data_cleaning_eda.ipynb` and run all cells. It saves the charts to `reports/figures/` and the clean table to `data/processed/`. Then run `notebooks/02_statistical_tests.ipynb`, which reads that table.
+5. Open `notebooks/01_data_cleaning_eda.ipynb` and run all cells. It saves the charts to `reports/figures/` and the clean table to `data/processed/`. Then run `notebooks/02_statistical_tests.ipynb` and `notebooks/03_customer_segmentation.ipynb`, which both read that table.
 6. Run the tests:
    ```powershell
    pytest
