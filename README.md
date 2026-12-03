@@ -19,6 +19,8 @@ Why do **97% of customers never come back**? An end-to-end analysis of **~100,00
 ![Jupyter](https://img.shields.io/badge/Jupyter-Notebooks-F37626?style=for-the-badge&logo=jupyter&logoColor=white)
 ![Pytest](https://img.shields.io/badge/Pytest-29%20tests-0A9EDC?style=for-the-badge&logo=pytest&logoColor=white)
 
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+
 **[TL;DR](#-tldr) · [Dashboard](#-dashboard) · [Findings](#-what-i-found) · [Statistics](#-checking-it-with-statistics) · [Segments](#-customer-segments) · [Model](#-predicting-bad-reviews) · [Recommendations](#-recommendations) · [Getting started](#-getting-started)**
 
 </div>
@@ -294,7 +296,7 @@ pytest
 - **Some explanations are educated guesses.** Split shipments and problems with furniture sellers fit the data, but the review comments would need to be read to confirm them.
 - **The recommendation estimates are rough.** The delivery-promise test only uses the customer's state, and the win-back figures are illustrations, not forecasts. Each idea should be tested on a small scale (an A/B test) first.
 - **"Came back on a later day" can be defined in slightly different ways**, which moves the real return rate between about 2.1% and 2.2%.
-- **Data:** the [Olist dataset](https://www.kaggle.com/datasets/olistbr/brazilian-ecommerce) is published on Kaggle by Olist. The raw files aren't included in this repo; download them from Kaggle and follow its licence.
+- **Data and licence:** the code in this repo is under the [MIT License](LICENSE). The data is not: the [Olist dataset](https://www.kaggle.com/datasets/olistbr/brazilian-ecommerce) belongs to Olist and is published on Kaggle under its own licence. The raw CSV files aren't included here, but the Power BI file contains a cleaned copy of the data, so the same Kaggle licence applies to that data.
 
 ## 👤 Author
 
@@ -307,4 +309,4 @@ B.E. Artificial Intelligence & Data Science · Python · SQL · Machine Learning
 
 ---
 
-<div align="center"><sub>Built as a data science portfolio project</sub></div>
+<div align="center"><sub>Built as a data science portfolio project · MIT License</sub></div>
