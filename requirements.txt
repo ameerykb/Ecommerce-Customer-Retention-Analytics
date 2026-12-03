@@ -11,4 +11,5 @@ shap==0.51.0
 sqlalchemy==2.1.9
 pymysql==1.2.4
 jupyter==1.1.1
+pyarrow==26.0.1
 pytest==9.2.0
