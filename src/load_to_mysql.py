@@ -24,7 +24,8 @@ ROOT = Path(__file__).resolve().parents[1]
 RAW_DIR = ROOT / "data" / "raw"
 SCHEMA_FILE = ROOT / "sql" / "01_schema.sql"
 
-# (table name, csv file, datetime columns) in load order: parents first
+# Table, CSV file and date columns. Parent tables come first so the
+# foreign keys don't fail.
 TABLES: list[tuple[str, str, list[str]]] = [
     ("category_translation", "product_category_name_translation.csv", []),
     ("geolocation", "olist_geolocation_dataset.csv", []),
@@ -51,7 +52,7 @@ TABLES: list[tuple[str, str, list[str]]] = [
     ),
 ]
 
-# Zip prefixes have leading zeros (e.g. "01037"); keep them as text
+# Zip codes start with zeros (e.g. 01037), so keep them as text
 ZIP_COLUMNS = {
     "geolocation_zip_code_prefix",
     "customer_zip_code_prefix",
@@ -60,7 +61,7 @@ ZIP_COLUMNS = {
 
 
 def load_env(path: Path) -> None:
-    """Minimal .env reader (KEY=VALUE lines) so no extra package is needed."""
+    """Small .env reader, so I don't need python-dotenv just for this."""
     if not path.exists():
         sys.exit(f"Missing {path.name}. Copy .env.example to .env and add your MySQL password.")
     for line in path.read_text(encoding="utf-8").splitlines():
@@ -82,9 +83,9 @@ def mysql_settings() -> dict[str, str | int]:
 
 
 def run_schema(cfg: dict) -> None:
-    """Execute sql/01_schema.sql statement by statement."""
+    """Run sql/01_schema.sql one statement at a time."""
     sql = SCHEMA_FILE.read_text(encoding="utf-8")
-    # Drop comment lines, then split on semicolons
+    # Remove the comment lines, then split on ;
     cleaned = "\n".join(l for l in sql.splitlines() if not l.strip().startswith("--"))
     statements = [s.strip() for s in cleaned.split(";") if s.strip()]
     conn = pymysql.connect(
@@ -105,7 +106,7 @@ def read_csv(csv_name: str, date_cols: list[str]) -> pd.DataFrame:
     if not path.exists():
         sys.exit(f"Missing {path}. Download the Olist dataset from Kaggle into data/raw/.")
     dtype = {col: str for col in ZIP_COLUMNS}
-    # utf-8-sig strips the hidden BOM at the start of some files
+    # utf-8-sig removes a hidden character at the start of one of the files
     df = pd.read_csv(path, dtype=dtype, encoding="utf-8-sig")
     for col in date_cols:
         df[col] = pd.to_datetime(df[col], errors="coerce")
@@ -117,7 +118,7 @@ def main() -> None:
     cfg = mysql_settings()
     run_schema(cfg)
 
-    # URL.create escapes special characters (@, #, :) in the password safely
+    # URL.create handles passwords with @ or # in them
     url = URL.create(
         "mysql+pymysql",
         username=cfg["user"],

@@ -1,4 +1,4 @@
-"""Tests for src/cleaning.py and src/data.py using small hand-made tables."""
+"""Tests for the cleaning code, using a few made-up orders."""
 
 from decimal import Decimal
 
@@ -119,7 +119,7 @@ def test_build_orders_table(dfs):
     assert o.loc["o1", "delivery_days"] == pytest.approx(7.0)
     assert o.loc["o2", "delay_bucket"] == "4-7 days late"    # 5.5 days late
 
-    # data-quality flag: o2 carrier date before purchase
+    # o2's carrier date is before the purchase, so it should be flagged
     assert bool(o.loc["o2", "dq_carrier_before_purchase"]) is True
 
     # analysis period: 2016 order is outside
@@ -130,7 +130,7 @@ def test_build_orders_table(dfs):
     assert bool(o.loc["o3", "is_repeat_customer"]) is True
     assert bool(o.loc["o2", "is_repeat_customer"]) is False
 
-    # order with no items keeps missing item columns
+    # o4 has no items, so it has no category
     assert pd.isna(o.loc["o4", "main_category"])
 
 

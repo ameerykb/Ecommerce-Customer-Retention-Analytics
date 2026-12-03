@@ -1,8 +1,11 @@
-"""Load the Olist tables into pandas, from MySQL (default) or the raw CSVs.
+"""Reads the Olist tables into pandas.
+
+By default it reads from MySQL using the settings in .env. If MySQL isn't
+set up, source="csv" reads the Kaggle files in data/raw/ instead.
 
     from src.data import load_tables
-    dfs = load_tables()               # from MySQL, using .env
-    dfs = load_tables(source="csv")   # from data/raw/ (no database needed)
+    dfs = load_tables()
+    dfs = load_tables(source="csv")
 """
 
 from __future__ import annotations
@@ -15,7 +18,7 @@ import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
 
-# table name -> raw CSV file
+# Which Kaggle file each table comes from
 TABLE_FILES = {
     "orders": "olist_orders_dataset.csv",
     "customers": "olist_customers_dataset.csv",
@@ -40,15 +43,15 @@ DATE_COLUMNS = {
     "order_reviews": ["review_creation_date", "review_answer_timestamp"],
 }
 
-# Zip prefixes have leading zeros, so they must stay text
+# Zip codes start with zeros (e.g. 01037), so keep them as text
 ZIP_COLUMNS = ["customer_zip_code_prefix", "seller_zip_code_prefix", "geolocation_zip_code_prefix"]
 
-# geolocation (1M rows) is only loaded when asked for explicitly
+# Skip geolocation unless asked for. It's 1M rows and not needed yet.
 DEFAULT_TABLES = [t for t in TABLE_FILES if t != "geolocation"]
 
 
 def load_env(path: Path = ROOT / ".env") -> None:
-    """Read KEY=VALUE lines from .env into os.environ."""
+    """Put the KEY=VALUE lines from .env into environment variables."""
     if not path.exists():
         raise FileNotFoundError(f"{path} not found. Copy .env.example to .env first.")
     for line in path.read_text(encoding="utf-8").splitlines():
@@ -59,7 +62,7 @@ def load_env(path: Path = ROOT / ".env") -> None:
 
 
 def get_engine():
-    """SQLAlchemy engine for the MySQL database configured in .env."""
+    """Connect to the MySQL database set in .env."""
     from sqlalchemy import URL, create_engine
 
     load_env()
@@ -76,7 +79,7 @@ def get_engine():
 
 
 def decimals_to_float(df: pd.DataFrame) -> pd.DataFrame:
-    """MySQL DECIMAL columns arrive as Python Decimal objects; make them floats."""
+    """MySQL gives DECIMAL columns back as Decimal objects. Turn them into normal floats."""
     for col in df.columns:
         if df[col].dtype == object:
             sample = df[col].dropna()
@@ -95,7 +98,7 @@ def _fix_types(table: str, df: pd.DataFrame) -> pd.DataFrame:
 
 
 def load_tables(source: str = "mysql", tables: list[str] | None = None) -> dict[str, pd.DataFrame]:
-    """Return {table name: DataFrame} with dates parsed and numbers as floats."""
+    """Load the tables into a dict of DataFrames, with dates and numbers fixed."""
     tables = tables or DEFAULT_TABLES
     unknown = set(tables) - set(TABLE_FILES)
     if unknown:
