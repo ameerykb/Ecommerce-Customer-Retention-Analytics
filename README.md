@@ -19,8 +19,8 @@ Dataset: [Brazilian E-Commerce Public Dataset by Olist](https://www.kaggle.com/d
 | 3 | Statistical tests to check whether the patterns are real | Done |
 | 4 | Customer segmentation (RFM + K-Means) | Done |
 | 5 | Model to predict bad reviews, explained with SHAP | Done |
-| 6 | Business recommendations | Next |
-| 7 | Power BI dashboard connected to MySQL | Not started |
+| 6 | Business recommendations | Done |
+| 7 | Power BI dashboard connected to MySQL | Next |
 
 ## What I've found so far
 
@@ -151,13 +151,16 @@ olist-customer-analytics/
 │   ├── 01_data_cleaning_eda.ipynb
 │   ├── 02_statistical_tests.ipynb
 │   ├── 03_customer_segmentation.ipynb
-│   └── 04_bad_review_model.ipynb
+│   ├── 04_bad_review_model.ipynb
+│   └── 05_recommendation_estimates.ipynb
 ├── tests/
 │   ├── test_cleaning.py
 │   ├── test_stats.py
 │   ├── test_segmentation.py
 │   └── test_modeling.py
-├── reports/figures/     charts from the notebooks
+├── reports/
+│   ├── recommendations.md   what I'd suggest to Olist, with the evidence
+│   └── figures/             charts from the notebooks
 └── dashboard/           Power BI report (coming later)
 ```
 
@@ -177,7 +180,7 @@ You'll need Python 3.11 and MySQL 8.
    ```powershell
    python src/load_to_mysql.py
    ```
-5. Open `notebooks/01_data_cleaning_eda.ipynb` and run all cells. It saves the charts to `reports/figures/` and the clean table to `data/processed/`. Then run notebooks 02, 03 and 04 in order. They all read that table.
+5. Open `notebooks/01_data_cleaning_eda.ipynb` and run all cells. It saves the charts to `reports/figures/` and the clean table to `data/processed/`. Then run notebooks 02 to 05 in order. They all read that table.
 6. Run the tests:
    ```powershell
    pytest
@@ -187,4 +190,14 @@ If you don't want to set up MySQL, the notebook can read the CSV files directly:
 
 ## Recommendations
 
-These will be written up properly in Phase 6, once the statistical tests are done.
+The full write-up, with the evidence for each point, is in [`reports/recommendations.md`](reports/recommendations.md). In short:
+
+1. **Set delivery promises from each region's real delivery times.** Basing each state's promise on how long past orders actually took would have cut late deliveries in 2018 from 9.4% to 5.7%, at the cost of promises about 3 days longer on average.
+2. **Tell customers before an order goes late.** The risk of a bad review jumps as soon as the promised date passes, so an honest update a day or two before can prevent a lot of damage. This only needs the dates Olist already has.
+3. **Look into multi-item and multi-seller orders.** They're 10% of orders but 21% of bad reviews, even when delivered on time. Split shipments are the likely cause, and the fixes would be cheap.
+4. **Check the sellers behind unhappy on-time orders,** starting with office furniture, whose buyers are unhappy about twice as often as average.
+5. **Aim win-back and second-order offers at the right people:** at-risk high spenders (15% of customers, 27% of revenue) and new home and lifestyle buyers, not everyone.
+
+Late orders and multi-item orders together are only 17% of orders but cause about half of all bad reviews, so that's where I'd start.
+
+The extra calculations behind these numbers are in [`notebooks/05_recommendation_estimates.ipynb`](notebooks/05_recommendation_estimates.ipynb).
