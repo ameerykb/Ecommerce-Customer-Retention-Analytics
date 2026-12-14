@@ -236,3 +236,168 @@ ORDER BY late_pct DESC;
 -- * Small samples (RR 41, AP 67, AC 80 orders): percentages not reliable.
 -- Recommendation (draft): improve delivery-date estimates for north-east
 -- states and Rio de Janeiro.
+
+
+-- -------------------------------------------------------------
+-- A note on counts in this file
+-- Q1-Q7 above query the raw tables, before the cleaning rules in
+-- src/cleaning.py are applied. Restricted to Jan 2017 - Aug 2018 the raw
+-- tables hold 96,211 delivered orders; the notebooks and the dashboard
+-- report 96,203, because cleaning drops 8 orders marked delivered that
+-- have no delivery date. The gap is expected, not an error.
+-- -------------------------------------------------------------
+
+
+-- -------------------------------------------------------------
+-- Q8. How does the business look cumulatively, and how much does
+--     each month move against the one before it?
+-- Q2 showed month-by-month totals. That hides two things: how much
+-- has been built up in total, and whether a change is unusual.
+-- Uses window functions:
+--   SUM() OVER (ORDER BY month) adds each month to all the earlier
+--     ones, giving a running total,
+--   LAG() reaches back to the previous row, so each month can be
+--     compared with the one before it.
+-- -------------------------------------------------------------
+WITH monthly AS (
+    SELECT
+        DATE_FORMAT(o.order_purchase_timestamp, '%Y-%m') AS month,
+        COUNT(DISTINCT o.order_id)                       AS orders,
+        ROUND(SUM(p.payment_value), 2)                   AS revenue
+    FROM orders o
+    JOIN order_payments p ON p.order_id = o.order_id
+    WHERE o.order_status = 'delivered'
+      AND o.order_purchase_timestamp >= '2017-01-01'
+      AND o.order_purchase_timestamp <  '2018-09-01'
+    GROUP BY month
+)
+SELECT
+    month,
+    orders,
+    revenue,
+    SUM(orders)  OVER (ORDER BY month) AS orders_to_date,
+    SUM(revenue) OVER (ORDER BY month) AS revenue_to_date,
+    LAG(orders)  OVER (ORDER BY month) AS prev_month_orders,
+    ROUND(100.0 * (orders - LAG(orders) OVER (ORDER BY month))
+          / LAG(orders) OVER (ORDER BY month), 1) AS orders_change_pct
+FROM monthly
+ORDER BY month;
+
+-- Findings:
+-- * Over the 20 months: 96,211 delivered orders and R$15.38M revenue.
+-- * The two biggest monthly moves are November 2017 (+62.8%, Black Friday)
+--   and the December straight after it (-24.4%). Those two are the only
+--   months that move more than 30%.
+-- * 2017 swings hard (-11.6% to +120.4%) because the business was small and
+--   still growing. Every month in 2018 sits between -9.6% and +6.8%.
+--   That narrow band is the clearest evidence growth stopped: the business
+--   is not shrinking, it just stopped moving.
+-- * Revenue per order holds around R$155-165 throughout, so the running
+--   revenue line tracks the running order line almost exactly. Growth came
+--   from more orders, never from bigger ones.
+
+
+-- -------------------------------------------------------------
+-- Q9. Where does each month's business actually come from?
+-- The repeat rate in Q3 is a single number for the whole period. This
+-- asks the same thing month by month: of the orders placed in a given
+-- month, how many came from someone buying for the very first time?
+-- Uses a window function for the running total of customers acquired.
+-- -------------------------------------------------------------
+WITH first_order AS (
+    SELECT
+        c.customer_unique_id,
+        MIN(o.order_purchase_timestamp) AS first_purchase
+    FROM orders o
+    JOIN customers c ON c.customer_id = o.customer_id
+    WHERE o.order_status = 'delivered'
+    GROUP BY c.customer_unique_id
+),
+new_by_month AS (
+    SELECT
+        DATE_FORMAT(first_purchase, '%Y-%m') AS month,
+        COUNT(*)                             AS new_customers
+    FROM first_order
+    WHERE first_purchase >= '2017-01-01'
+      AND first_purchase <  '2018-09-01'
+    GROUP BY month
+),
+orders_by_month AS (
+    SELECT
+        DATE_FORMAT(o.order_purchase_timestamp, '%Y-%m') AS month,
+        COUNT(DISTINCT o.order_id)                       AS orders
+    FROM orders o
+    WHERE o.order_status = 'delivered'
+      AND o.order_purchase_timestamp >= '2017-01-01'
+      AND o.order_purchase_timestamp <  '2018-09-01'
+    GROUP BY month
+)
+SELECT
+    n.month,
+    n.new_customers,
+    o.orders,
+    SUM(n.new_customers) OVER (ORDER BY n.month)  AS new_customers_to_date,
+    ROUND(100.0 * n.new_customers / o.orders, 1)  AS pct_orders_from_new
+FROM new_by_month n
+JOIN orders_by_month o ON o.month = n.month
+ORDER BY n.month;
+
+-- Findings:
+-- * Between 95.6% and 98.5% of each month's orders come from a customer
+--   buying for the first time. Every single month, for 20 months.
+-- * The share never improves. It is 95.6% in the first month and 96.7% in
+--   the last. Twenty months of trading built no returning base at all.
+-- * To stand still at ~6,500 orders a month, Olist has to find roughly
+--   6,300 brand-new customers every month.
+-- * This reframes the whole problem. Q3's "3% repeat rate" sounds like a
+--   number to improve. This shows it as the business model: the company is
+--   paying to acquire almost every sale it makes. Nothing compounds.
+-- * It also explains why growth flattened (Q8). Growth from acquisition
+--   alone stops the moment acquisition stops accelerating, because there is
+--   no returning base underneath it holding the floor up.
+
+
+-- -------------------------------------------------------------
+-- Q10. How concentrated is the revenue by state?
+-- Q7 looked at where deliveries go wrong. This asks where the money is,
+-- which decides where a fix is worth doing.
+-- Uses window functions:
+--   RANK() numbers the states,
+--   SUM() OVER () with no ORDER BY totals every row, giving a share,
+--   SUM() OVER (ORDER BY revenue DESC) gives the running share.
+-- -------------------------------------------------------------
+WITH state_revenue AS (
+    SELECT
+        c.customer_state            AS state,
+        COUNT(DISTINCT o.order_id)  AS orders,
+        ROUND(SUM(p.payment_value), 2) AS revenue
+    FROM orders o
+    JOIN customers c      ON c.customer_id = o.customer_id
+    JOIN order_payments p ON p.order_id = o.order_id
+    WHERE o.order_status = 'delivered'
+      AND o.order_purchase_timestamp >= '2017-01-01'
+      AND o.order_purchase_timestamp <  '2018-09-01'
+    GROUP BY c.customer_state
+)
+SELECT
+    RANK() OVER (ORDER BY revenue DESC) AS revenue_rank,
+    state,
+    orders,
+    revenue,
+    ROUND(100.0 * revenue / SUM(revenue) OVER (), 1) AS pct_of_revenue,
+    ROUND(100.0 * SUM(revenue) OVER (ORDER BY revenue DESC)
+          / SUM(revenue) OVER (), 1)                 AS cumulative_pct
+FROM state_revenue
+ORDER BY revenue_rank;
+
+-- Findings:
+-- * São Paulo alone is 37.4% of revenue. Add Rio de Janeiro and Minas
+--   Gerais and three states out of 27 make 62.6%.
+-- * Seven states cover 80.9%. The remaining 20 share less than a fifth.
+-- * Read with Q7, this is what makes Rio the priority. It is 13.3% of
+--   revenue, second only to São Paulo, and 13.5% of its deliveries break
+--   the promised date — more than twice São Paulo's 5.9%, despite being next
+--   door. The north-eastern states are late more often, but Alagoas is
+--   0.3% of revenue. Fixing Rio is worth roughly forty times as much.
+-- Recommendation (draft): size any delivery fix by revenue at risk, not by
+-- late percentage. The worst late rates sit in the smallest markets.

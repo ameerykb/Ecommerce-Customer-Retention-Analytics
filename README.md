@@ -6,7 +6,7 @@
 
 Why do **97% of customers never come back**? An end-to-end analysis of **~100,000 real orders** from Olist, a Brazilian online marketplace, turned into **five evidence-backed recommendations** and a **three-page Power BI dashboard**.
 
-📊 **[Dashboard (PDF)](dashboard/customer_retention_dashboard.pdf)** &nbsp;·&nbsp; 💡 **[Recommendations](reports/recommendations.md)** &nbsp;·&nbsp; 🗄️ **[SQL analysis](sql/02_business_analysis.sql)** &nbsp;·&nbsp; 📓 **[Notebooks](notebooks/)**
+📊 **[Dashboard (PDF)](dashboard/customer_retention_dashboard.pdf)** &nbsp;·&nbsp; 💡 **[Recommendations](reports/recommendations.md)** &nbsp;·&nbsp; 🗄️ **[SQL analysis](sql/02_business_analysis.sql)** &nbsp;·&nbsp; 📓 **[Notebooks](notebooks/)** &nbsp;·&nbsp; 📗 **[Excel report](reports/olist_summary_report.xlsx)** &nbsp;·&nbsp; 📋 **[Requirements](reports/requirements.md)**
 
 ![Python](https://img.shields.io/badge/Python-3.11-3776AB?style=for-the-badge&logo=python&logoColor=white)
 ![MySQL](https://img.shields.io/badge/MySQL-8-4479A1?style=for-the-badge&logo=mysql&logoColor=white)
@@ -21,7 +21,7 @@ Why do **97% of customers never come back**? An end-to-end analysis of **~100,00
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
-**[TL;DR](#-tldr) · [Dashboard](#-dashboard) · [Findings](#-what-i-found) · [Statistics](#-checking-it-with-statistics) · [Segments](#-customer-segments) · [Model](#-predicting-bad-reviews) · [Recommendations](#-recommendations) · [Getting started](#-getting-started)**
+**[TL;DR](#-tldr) · [Dashboard](#-dashboard) · [Excel report](#-excel-report) · [What the numbers mean](#-what-the-numbers-mean) · [Findings](#-what-i-found) · [Statistics](#-checking-it-with-statistics) · [Segments](#-customer-segments) · [Model](#-predicting-bad-reviews) · [Recommendations](#-recommendations) · [Getting started](#-getting-started)**
 
 </div>
 
@@ -60,20 +60,22 @@ Why do **97% of customers never come back**? An end-to-end analysis of **~100,00
 | 5 | Built a model to predict bad reviews, explained with SHAP | [`04_bad_review_model`](notebooks/04_bad_review_model.ipynb) |
 | 6 | Turned everything into business recommendations | [`recommendations.md`](reports/recommendations.md) |
 | 7 | Built a Power BI dashboard | [`dashboard/`](dashboard/) |
+| 8 | Wrote down the brief the work was built against | [`requirements.md`](reports/requirements.md) |
+| 9 | Put the same figures into a spreadsheet for people who work in Excel | [`olist_summary_report.xlsx`](reports/olist_summary_report.xlsx) |
 
 ## 📊 Dashboard
 
 A three-page Power BI report, so the main numbers can be explored without running any code. It reads the cleaned files the notebooks produce (`orders_clean.parquet` and `customer_segments.csv`), so it uses exactly the same cleaning rules and matches the notebooks.
 
-**Sales overview**: orders, revenue, average order value and review score, orders per month, and the top 10 categories by revenue.
+**Sales overview**: orders, revenue, average order value and review score with growth against last year, orders per month, the top 10 categories by revenue, and three key insights.
 
 ![Sales overview page](dashboard/page1_sales_overview.png)
 
-**Delivery & reviews**: how often orders arrive late, late deliveries by state, and how the average review falls as the delay grows (early in blue, late in orange).
+**Delivery & reviews**: on-time delivery and positive-review rates, average delivery time, a map and a bar chart of late deliveries by state, and how the average review falls as the delay grows.
 
 ![Delivery and reviews page](dashboard/page2_delivery_reviews.png)
 
-**Customers**: the RFM segments, with each segment's share of customers next to its share of revenue, and a summary of the six K-Means clusters.
+**Customers**: the repeat-buyer rate against a 5% goal, the RFM segments with each segment's share of customers next to its share of revenue, and a summary of the six K-Means clusters.
 
 ![Customers page](dashboard/page3_customers.png)
 
@@ -83,11 +85,46 @@ A three-page Power BI report, so the main numbers can be explored without runnin
 - Two tables: `orders_clean` (one row per order) and `customer_segments` (one row per customer), linked one-to-many on `customer_unique_id`.
 - Report-level filters keep the same scope as the analysis: delivered orders, bought between January 2017 and August 2018.
 - DAX measures for orders, revenue, late %, bad-review %, return rate and segment shares (using `ALLSELECTED` so the shares work for both segments and clusters).
-- A custom colour theme ([`olist_theme.json`](dashboard/olist_theme.json)): steel blue throughout, orange only for late deliveries.
+- A custom colour theme ([`olist_theme.json`](dashboard/olist_theme.json)). Charts go from light blue to navy, so darker bars mean bigger numbers; the state map uses coral, where darker means more late deliveries.
+- The KPI cards on the first page compare Jan–Aug 2018 with the same months of 2017 (green for up, red for down) and show a small monthly trend line.
 
 Files: [`customer_retention_dashboard.pbix`](dashboard/customer_retention_dashboard.pbix) (Power BI Desktop) and [`customer_retention_dashboard.pdf`](dashboard/customer_retention_dashboard.pdf).
 
 </details>
+
+## 📗 Excel report
+
+Not everyone who needs these numbers wants to open Power BI, so the same figures are in a
+spreadsheet: [`reports/olist_summary_report.xlsx`](reports/olist_summary_report.xlsx).
+
+It has a monthly summary, a breakdown by state, the customer segments, and the 96,203
+delivered orders behind all of it on their own sheet. Every figure on the summary sheets is
+a live formula over that order sheet rather than a pasted value, so filtering or correcting
+the data moves the totals with it. The state sheet is shaded by late rate, which puts Rio
+next to the north-east straight away.
+
+## 📖 What the numbers mean
+
+Short definitions, because "return rate" and "late" can each be measured several ways and
+the choice changes the headline.
+
+| Term | What it means here |
+|---|---|
+| **Orders** | Delivered orders. One order is one row, however many items it held. |
+| **Revenue** | What customers paid, freight included. Not profit — the data has no costs. |
+| **Average order value** | Revenue divided by orders. |
+| **Late order** | Arrived after the date the customer was promised, not after some fixed number of days. A 29-day delivery to the far north isn't late if the promise was 30. |
+| **Late rate** | Late orders as a share of delivered orders. |
+| **Delay days** | Days against the promised date. Negative means it arrived early. |
+| **Review score** | The latest review on the order, 1 to 5. Optional, so orders without one are left out of review averages but still counted as orders. |
+| **Bad review** | 1 or 2 stars. |
+| **Repeat customer** | A person with more than one delivered order, counted on `customer_unique_id`. The dataset gives a new `customer_id` for every order, so counting on that would show nobody ever returning. |
+| **Return rate** | Customers who ordered again **on a later day**. Including same-day second orders would say 3.0%; those are mostly one basket split in two, so the figure here is about 2.1%. |
+| **Recency / Frequency / Monetary** | Days since last order, number of orders, total spend. The three inputs to the segments. |
+| **At-risk high spender** | Spent well, hasn't bought in over a year. 15% of customers, 27% of revenue — the group worth chasing. |
+
+The same definitions are in [`requirements.md`](reports/requirements.md) and on the first
+sheet of the Excel report, so the three can't quietly drift apart.
 
 ## 🔍 What I found
 
@@ -224,6 +261,7 @@ The cleaning code is in [`src/cleaning.py`](src/cleaning.py), so every later ste
 | Segmentation | RFM scoring, scikit-learn (StandardScaler, K-Means, silhouette) |
 | Modelling | scikit-learn (logistic regression), XGBoost, SHAP |
 | Visualisation | Matplotlib, Seaborn, Power BI (DAX, custom theme) |
+| Reporting | Excel workbook with live SUMIF / COUNTIF / AVERAGEIFS formulas, conditional formatting and charts (openpyxl) |
 | Quality | Pytest (29 tests), reusable modules in `src/` |
 
 ## 🗂️ Project structure
@@ -251,8 +289,10 @@ olist-customer-analytics/
 │   └── 05_recommendation_estimates.ipynb
 ├── tests/                  29 tests for the code in src/
 ├── reports/
-│   ├── recommendations.md  what I'd suggest to Olist, with the evidence
-│   └── figures/            charts from the notebooks
+│   ├── requirements.md             the brief: questions, scope, metric rules
+│   ├── recommendations.md          what I'd suggest to Olist, with the evidence
+│   ├── olist_summary_report.xlsx   Excel version of the summary figures
+│   └── figures/                    charts from the notebooks
 └── dashboard/
     ├── customer_retention_dashboard.pbix   Power BI report
     ├── customer_retention_dashboard.pdf    PDF export of the report
